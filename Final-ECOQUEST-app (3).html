@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EcoQuest - CMU LHS Satellite</title>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <style>
+        /* SHARED STYLES */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            min-height: 100vh; overflow-x: hidden;
+        }
+        
+        .screen { display: none; min-height: 100vh; width: 100%; position: relative; }
+        .screen.active { display: flex; align-items: center; justify-content: center; flex-direction: column; }
+
+        /* LOGIN & WELCOME BOXES */
+        .login-box, .welcome-box { 
+            background: white; padding: 40px; border-radius: 20px; 
+            box-shadow: 0 15px 35px rgba(0,0,0,0.2); width: 90%; max-width: 400px; text-align: center;
+        }
+        .logo { font-size: 4em; margin-bottom: 20px; }
+        input { width: 100%; padding: 15px; margin: 10px 0; border: 2px solid #ddd; border-radius: 10px; font-size: 16px; }
+        .btn { width: 100%; padding: 15px; color: white; border: none; border-radius: 10px; font-size: 18px; font-weight: bold; cursor: pointer; margin-top: 20px; transition: 0.3s; }
+        .login-btn { background: #4CAF50; }
+        .start-btn { background: linear-gradient(45deg, #FF6B35, #F7931E); font-size: 1.4em; }
+        .student-card { background: linear-gradient(45deg, #e8f5e8, #d4edda); padding: 20px; border-radius: 15px; margin: 20px 0; border-left: 5px solid #4CAF50; }
+
+        /* DASHBOARD LAYOUT */
+        .dashboard-container { width: 100%; max-width: 1200px; padding: 20px; margin: 0 auto; }
+        .header { text-align: center; color: white; margin-bottom: 30px; }
+        .header h1 { font-size: 2.5em; text-shadow: 2px 2px 4px rgba(0,0,0,0.3); }
+        .campus-badge { background: rgba(255,255,255,0.2); padding: 8px 20px; border-radius: 25px; font-weight: bold; font-size: 0.9em; display: inline-block; margin-top: 10px; }
+        
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; margin-bottom: 30px; }
+        .stat-card { background: rgba(255,255,255,0.95); padding: 20px; border-radius: 15px; text-align: center; box-shadow: 0 8px 32px rgba(0,0,0,0.1); backdrop-filter: blur(10px); }
+        .stat-number { font-size: 2.5em; font-weight: bold; color: #4CAF50; }
+        .stat-label { color: #666; font-size: 1.1em; }
+
+        .status { text-align: center; padding: 20px; background: rgba(255,255,255,0.9); border-radius: 15px; margin-bottom: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        .success { color: #4CAF50; font-weight: bold; }
+
+        .main-content { display: grid; grid-template-columns: 1fr 350px; gap: 30px; margin-bottom: 30px; }
+        #map { height: 600px; border-radius: 15px; box-shadow: 0 8px 32px rgba(0,0,0,0.3); border: 3px solid white; }
+        
+        .sidebar { display: flex; flex-direction: column; gap: 20px; }
+        .leaderboard { background: rgba(255,255,255,0.95); border-radius: 15px; padding: 25px; box-shadow: 0 8px 32px rgba(0,0,0,0.1); backdrop-filter: blur(10px); }
+        .leader-item { display: flex; justify-content: space-between; align-items: center; padding: 12px; margin-bottom: 10px; background: #f8f9fa; border-radius: 10px; border-left: 5px solid #4CAF50; }
+
+        .code-section { background: rgba(255,255,255,0.95); border-radius: 15px; padding: 25px; box-shadow: 0 8px 32px rgba(0,0,0,0.1); backdrop-filter: blur(10px); }
+        .code-input-group { margin: 15px 0; }
+        .code-input-group label { display: block; margin-bottom: 8px; font-weight: bold; color: #333; }
+        .code-input-group input { 
+            width: 100%; padding: 15px; font-size: 18px; font-weight: bold; 
+            letter-spacing: 4px; text-transform: uppercase; text-align: center;
+            border: 3px solid #ddd; border-radius: 12px; background: #f8f9fa;
+            transition: all 0.3s;
+        }
+        .code-btn { width: 100%; padding: 15px; border: none; border-radius: 12px; font-size: 16px; font-weight: bold; cursor: pointer; transition: 0.3s; margin-top: 15px; }
+        .submit-code-btn { background: linear-gradient(45deg, #4CAF50, #45a049); color: white; }
+        .code-status { padding: 12px; border-radius: 10px; margin-top: 15px; font-weight: bold; text-align: center; min-height: 20px; font-size: 0.95em; }
+        .code-success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .code-error { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .code-waiting { background: #fff3cd; color: #856404; border: 1px solid #ffeaa7; animation: pulse 1.5s infinite; }
+
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+
+        .valed-integration { background: #e8f5e9; padding: 15px; border-radius: 10px; border: 1px solid #c8e6c9; margin-top: 15px; font-size: 0.85em; text-align: center; }
+        .back-btn { position: absolute; top: 20px; left: 20px; background: rgba(255,255,255,0.2); color: white; border: none; padding: 10px 20px; border-radius: 20px; cursor: pointer; font-weight: bold; z-index: 1000; }
+
+        @media (max-width: 900px) { .main-content { grid-template-columns: 1fr; } #map { height: 350px; } }
+    </style>
+</head>
+<body>
+
+    <div id="loginScreen" class="screen active">
+        <div class="login-box">
+            <div class="logo">🌿</div>
+            <h1>EcoQuest Login</h1>
+            <p>CMU Laboratory High School</p>
+            <form id="loginForm">
+                <input type="text" id="userName" placeholder="Full Name" required>
+                <input type="text" id="userId" placeholder="Student ID (e.g. 2024001)" required>
+                <input type="text" id="userSection" placeholder="Section (e.g. Grade 10-A)" required>
+                <button type="submit" class="btn login-btn">Submit & Continue →</button>
+            </form>
+        </div>
+    </div>
+
+    <div id="welcomeScreen" class="screen">
+        <div class="welcome-box">
+            <div class="logo">🚀</div>
+            <h1>Welcome!</h1>
+            <div class="student-card" id="studentDisplay"></div>
+            <button class="btn start-btn" onclick="showDashboard()">Launch Dashboard</button>
+        </div>
+    </div>
+
+    <div id="dashboardScreen" class="screen">
+        <button class="back-btn" onclick="showScreen('welcome')">← Back</button>
+        <div class="dashboard-container">
+            <div class="header">
+                <h1>🌿 EcoQuest</h1>
+                <div class="campus-badge">📍 CMU LHS Campus - Satellite View</div>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-card"><div class="stat-number" id="totalPoints">0</div><div class="stat-label">Points</div></div>
+                <div class="stat-card"><div class="stat-number" id="totalTrash">0</div><div class="stat-label">Disposed</div></div>
+                <div class="stat-card"><div class="stat-number" id="rank">#1</div><div class="stat-label">Rank</div></div>
+            </div>
+
+            <div class="status" id="statusMsg">
+                <div>📍 Go to a bin, wait for sensor detection, then enter the 7-character code!</div>
+            </div>
+
+            <div class="main-content">
+                <div id="map"></div>
+                
+                <div class="sidebar">
+                    <div class="code-section">
+                        <h4>🔢 Sensor Code Entry</h4>
+                        <div class="code-input-group">
+                            <label>Enter 7-character code from sensor LCD:</label>
+                            <input type="text" id="codeInput" placeholder="XXXXXXX" maxlength="7" autocomplete="off">
+                        </div>
+                        <button class="code-btn submit-code-btn" onclick="submitSensorCode()">✅ Submit Code</button>
+                        <div class="code-status" id="codeStatus">Go to bin → Check sensor LCD → Enter 7-character code</div>
+                    </div>
+
+                    <div class="leaderboard">
+                        <h3>🏆 Eco Warriors</h3>
+                        <div id="leaderboardList"></div>
+                        <div class="valed-integration">
+                            <strong>🎓 ValEd Grade:</strong> Active participation counts toward your cleanliness scores!
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const CMU_LHS_CENTER = [7.8596, 125.0483];
+        const trashBins = [
+            { id: 1, name: 'LHS Main Wing Bin', coords: [7.8597, 125.0482], type: 'recyclable', code: '7K9P2X4', points: 15 },
+            { id: 2, name: 'LHS North Wing Bin', coords: [7.8599, 125.0484], type: 'organic', code: 'M5R1V8N', points: 20 },
+            { id: 3, name: 'LHS Canteen Bin', coords: [7.8594, 125.0481], type: 'recyclable', code: 'B3W6Q9L', points: 12 },
+            { id: 4, name: 'Laboratory Area Bin', coords: [7.8596, 125.0486], type: 'non-recyclable', code: 'Z2H5D1S', points: 10 },
+            { id: 5, name: 'Field Entry Bin', coords: [7.8592, 125.0485], type: 'recyclable', code: 'G8J4T7K', points: 15 },
+            { id: 6, name: 'Library Entrance Bin', coords: [7.8598, 125.0480], type: 'paper', code: 'Y1N3F6P', points: 15 },
+            { id: 7, name: 'Faculty Hall Bin', coords: [7.8595, 125.0488], type: 'recyclable', code: 'C9M2B4V', points: 10 },
+            { id: 8, name: 'Gym Side Bin', coords: [7.8590, 125.0482], type: 'organic', code: 'X5R8W1Q', points: 20 },
+            { id: 9, name: 'Back Gate Bin', coords: [7.8601, 125.0483], type: 'non-recyclable', code: 'L4D7S2G', points: 10 },
+            { id: 10, name: 'Admin Wing Bin', coords: [7.8593, 125.0484], type: 'recyclable', code: 'H6P9J3T', points: 15 }
+        ];
+
+        let map, userMarker, nearestBin;
+
+        // --- PERSISTENT LEADERBOARD STORAGE ---
+        let userData = { points: 0, trashCount: 0, id: null, name: '', studentId: '', class: '' };
+        let allUsers = JSON.parse(localStorage.getItem('ecoquest_users')) || [];
+        let leaderboardUsers = [];
+
+        function initializeUser() {
+            if (!userData.id) {
+                userData.id = 'user_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+            }
+            saveUserData();
+        }
+
+        function saveUserData() {
+            const existingUserIndex = allUsers.findIndex(u => u.id === userData.id);
+            if (existingUserIndex > -1) {
+                allUsers[existingUserIndex] = { ...userData };
+            } else {
+                allUsers.push({ ...userData });
+            }
+            localStorage.setItem('ecoquest_users', JSON.stringify(allUsers));
+        }
+
+        function loadLeaderboard() {
+            leaderboardUsers = allUsers
+                .filter(u => u.points > 0 || u.id === userData.id)
+                .sort((a, b) => b.points - a.points)
+                .slice(0, 10);
+        }
+
+        function updateLeaderboard() {
+            loadLeaderboard();
+            const list = document.getElementById('leaderboardList');
+            
+            if (leaderboardUsers.length === 0) {
+                list.innerHTML = '<div style="text-align:center; color:#666; padding:20px;">No participants yet!</div>';
+                return;
+            }
+            
+            list.innerHTML = leaderboardUsers.map((user, i) => {
+                const isCurrentUser = user.id === userData.id;
+                const rankStyle = isCurrentUser ? 'background: linear-gradient(45deg, #4CAF50, #45a049); color: white;' : '';
+                if(isCurrentUser) document.getElementById('rank').textContent = '#' + (i + 1);
+                return `
+                    <div class="leader-item" style="${rankStyle}">
+                        <span>
+                            <strong>${i+1}.</strong> ${user.name}<br>
+                            <small style="opacity: 0.8;">${user.studentId} • ${user.class}</small>
+                        </span>
+                        <strong>${user.points} pts</strong>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function updateStats() {
+            document.getElementById('totalPoints').textContent = userData.points;
+            document.getElementById('totalTrash').textContent = userData.trashCount;
+            saveUserData();
+            updateLeaderboard();
+        }
+
+        // --- APP LOGIC ---
+        function showScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(screenId + 'Screen').classList.add('active');
+        }
+
+        document.getElementById('loginForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            userData.name = document.getElementById('userName').value;
+            userData.studentId = document.getElementById('userId').value;
+            userData.class = document.getElementById('userSection').value;
+            initializeUser();
+            document.getElementById('studentDisplay').innerHTML = `<strong>👋 ${userData.name}</strong><br><small>${userData.class}</small>`;
+            showScreen('welcome');
+        });
+
+        function showDashboard() {
+            showScreen('dashboard');
+            setTimeout(initMap, 200);
+        }
+
+        function initMap() {
+            if (map) return;
+            map = L.map('map').setView(CMU_LHS_CENTER, 19);
+            L.tileLayer('http://{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
+                maxZoom: 20,
+                subdomains:['mt0','mt1','mt2','mt3'],
+                attribution: 'Map data ©2026 Google'
+            }).addTo(map);
+
+            trashBins.forEach(bin => {
+                L.marker(bin.coords).addTo(map)
+                    .bindPopup(`<b>${bin.name}</b><br>Type: ${bin.type.toUpperCase()}<br>Enter Code on Side Panel`);
+            });
+
+            const userPos = [7.85965, 125.04835];
+            userMarker = L.marker(userPos, {
+                icon: L.divIcon({html: '👤', className: 'user-icon', iconSize: [30,30], iconAnchor: [15,15]})
+            }).addTo(map).bindPopup("You are here");
+
+            findNearestBin(userPos);
+            updateStats();
+        }
+
+        function findNearestBin(userPos) {
+            let closest = trashBins[0], minDist = Infinity;
+            trashBins.forEach(bin => {
+                const dist = map.distance(userPos, bin.coords);
+                if (dist < minDist) { minDist = dist; closest = bin; }
+            });
+            nearestBin = closest;
+            updateStatus(`📍 Nearest bin is ${nearestBin.name} (${Math.round(minDist)}m)<br>Check the LCD for the code!`);
+        }
+
+        function submitSensorCode() {
+            const codeInput = document.getElementById('codeInput');
+            const enteredCode = codeInput.value.toUpperCase().trim();
+            
+            if (!enteredCode) {
+                updateCodeStatus('Please enter the 7-character code', 'code-error');
+                return;
+            }
+
+            const bin = trashBins.find(b => b.code === enteredCode);
+            if (bin) {
+                updateCodeStatus('🔄 Verifying sensor detection...', 'code-waiting');
+                codeInput.disabled = true;
+                
+                // --- THE UPDATED CALLBACK BLOCK ---
+                setTimeout(() => {
+                    const bonusPoints = Math.floor(Math.random() * 5) + 10;
+                    const totalPointsAwarded = bin.points + bonusPoints;
+                    userData.points += totalPointsAwarded;
+                    userData.trashCount++;
+                    
+                    updateStatus(`🎉 SENSOR CONFIRMED! Trash detected in ${bin.name}<br>+${totalPointsAwarded} points awarded! ✅`, 'success');
+                    updateCodeStatus(`✅ ${bin.name}: +${totalPointsAwarded} pts`, 'code-success');
+                    
+                    updateStats(); // This now handles saving and leaderboard update
+                    
+                    setTimeout(() => {
+                        codeInput.value = '';
+                        codeInput.disabled = false;
+                        updateCodeStatus('Go to bin → Check sensor LCD → Enter 7-character code', '');
+                    }, 3000);
+                    
+                }, Math.random() * 2000 + 1000);
+                // --- END OF UPDATED BLOCK ---
+
+            } else {
+                updateCodeStatus('❌ Invalid code - check bin display', 'code-error');
+                codeInput.value = '';
+                setTimeout(() => updateCodeStatus('Go to bin → Check sensor LCD → Enter 7-character code', ''), 2000);
+            }
+        }
+
+        function updateCodeStatus(msg, type = '') {
+            const statusEl = document.getElementById('codeStatus');
+            statusEl.textContent = msg;
+            statusEl.className = `code-status ${type}`;
+        }
+
+        function updateStatus(msg, type = '') {
+            document.getElementById('statusMsg').innerHTML = `<div class="${type}">${msg}</div>`;
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            const codeInput = document.getElementById('codeInput');
+            codeInput.addEventListener('keypress', function(e) {
+                if (e.key === 'Enter') submitSensorCode();
+            });
+        });
+    </script>
+</body>
+</html>
